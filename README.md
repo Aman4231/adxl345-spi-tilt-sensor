@@ -2,7 +2,11 @@
 
 A Verilog driver for the onboard DE10-Lite accelerometer with a shared SPI data line, device ID check and live tilt display.
 
-[Project guide (PDF)](docs/tilt_sensor_guide.pdf) | [RTL](rtl/) | [Testbench](tb/tilt_tb.sv) | [DE10-Lite portfolio](https://github.com/Aman4231/DE10_Lite_Portfolio)
+[Original bring-up guide (PDF)](docs/tilt_sensor_guide.pdf) | [RTL](rtl/) | [Testbench](tb/tilt_tb.sv) | [DE10-Lite portfolio](https://github.com/Aman4231/DE10_Lite_Portfolio)
+
+## Verification plan
+
+Bidirectional line ownership, signed sensor data and configuration. **19 checks passed** in the [recorded regression](https://github.com/Aman4231/DE10_Lite_Portfolio/blob/main/RESULTS.md).
 
 ## Run the simulation
 
@@ -12,7 +16,11 @@ From the repository root, run the following command with ModelSim on your path.
 vsim -c -do run.do
 ~~~
 
-The [simulation script](run.do) compiles the RTL and runs the self-checking testbench. The verified ModelSim run reported **18 passed, 0 failed**. Check the final DONE line in the transcript.
+The [simulation script](run.do) runs the default bench. For the full matrix, see the [Python runner](https://github.com/Aman4231/DE10_Lite_Portfolio/blob/main/regress.py).
+
+## Debugging the shared data line
+
+An earlier four-wire model passed simulation while the board returned device ID 0xFF. The onboard ADXL345 uses a shared bidirectional line. The current model checks ID 0xE5 and fails if the FPGA drives the line during a sensor reply. A watchdog also catches a missing response.
 
 ## Build for the board
 
@@ -53,6 +61,9 @@ adxl345-spi-tilt-sensor/
 
 - **`KEY[0]`** — Reset & re-initialize sensor.
 
-## Verification
-- **ModelSim (`tilt_tb.sv`):** `18 PASSED, 0 FAILED` (`0 Errors, 0 Warnings`).
-- **Hardware:** Verified live on DE10-Lite (`E5` ID match + live X/Y/Z tilt bubble).
+
+## Implementation snapshot
+
+Quartus Prime Lite 24.1std reported **527 logic elements** and **267 registers**. Slow 85 C setup slack was **13.364 ns**. See the [build comparison](https://github.com/Aman4231/DE10_Lite_Portfolio#quartus-implementation) for clock order and device details.
+
+The PDF and HTML guides record earlier bring-up experiments. Use this README and the linked regression for current resource figures and simulation results.
