@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tilt Sensor (ADXL345 3-Wire SPI) — Project &amp; Interview Guide</title>
+<style>
+  @page { size: A4 portrait; margin: 14mm 14mm 16mm 14mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1f2430; background: #ffffff; margin: 0; font-size: 9.8pt; line-height: 1.48; }
+  .hero { background: #181c29; color: #fff; padding: 18px 22px; border-radius: 8px; margin-bottom: 14px; border-left: 6px solid #5b8cff; }
+  .hero h1 { margin: 0 0 4px 0; font-size: 19pt; letter-spacing: 0.2px; }
+  .hero .sub { color: #b8c0d9; font-size: 9.5pt; }
+  .badges { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { background: #27304d; color: #a9c4ff; padding: 2px 8px; border-radius: 12px; font-size: 8pt; font-weight: 600; }
+  h2 { font-size: 12.2pt; color: #18223d; border-bottom: 2px solid #5b8cff; padding-bottom: 3px; margin: 14px 0 7px 0; }
+  h3 { font-size: 10pt; color: #2d3e6f; margin: 9px 0 4px 0; }
+  p { margin: 4px 0 6px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 8.8pt; }
+  th, td { border: 1px solid #d5dbe8; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef2fb; color: #1a2645; font-weight: 600; }
+  code { font-family: Consolas, monospace; font-size: 8.6pt; background: #f2f4f8; padding: 1px 4px; border-radius: 3px; color: #1e2a4a; }
+  .diagram-box { background: #f8faff; border: 1px solid #d5dbe8; border-radius: 6px; padding: 10px; margin: 6px 0 10px 0; text-align: center; }
+  .issue { background: #fff6f6; border: 1px solid #f0c2c2; border-left: 5px solid #d64545; border-radius: 5px; padding: 8px 11px; margin: 7px 0; }
+  .issue .tag { color: #b52b2b; font-weight: 700; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.4px; }
+  .fix { background: #f2fbf5; border: 1px solid #bde5c8; border-left: 5px solid #2e9e54; border-radius: 5px; padding: 8px 11px; margin: 7px 0; }
+  .fix .tag { color: #1d753b; font-weight: 700; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.4px; }
+  .qa { background: #f4f7fc; border: 1px solid #d5e0f5; border-radius: 5px; padding: 7px 11px; margin: 6px 0; }
+  .qa strong { color: #1a2e63; }
+  .page-break { page-break-before: always; break-before: page; }
+  ol, ul { margin: 4px 0 6px 18px; padding: 0; }
+  li { margin-bottom: 3px; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Tilt Sensor — ADXL345 3-Wire SPI Driver</h1>
+  <div class="sub">Terasic DE10-Lite (MAX 10 • 10M50DAF484C7G) &bull; Self-Checking SystemVerilog Verification &bull; Hardware Verified</div>
+  <div class="badges">
+    <span class="badge">3-Wire SPI Mode 3</span>
+    <span class="badge">CPOL=1, CPHA=1</span>
+    <span class="badge">18/18 ModelSim PASS</span>
+    <span class="badge">499 LEs (&lt;1%)</span>
+    <span class="badge">+13.36 ns Setup Slack</span>
+  </div>
+</div>
+
+<h2>1. Project Overview</h2>
+<p>This project implements a custom, synthesizable <strong>3-wire SPI Mode 3 master</strong> and autonomous FSM controller in Verilog to initialize and continuously read the onboard <strong>ADXL345 3-axis accelerometer</strong> on the DE10-Lite FPGA. It verifies the sensor chip ID (<code>0xE5</code>), streams signed 16-bit X/Y/Z acceleration at <code>50 Hz</code>, displays live values on <code>HEX5–HEX0</code>, and drives a 10-LED digital spirit-level bubble on <code>LEDR[9:0]</code>.</p>
+
+<h2>2. Architecture &amp; Block Diagram</h2>
+<div class="diagram-box">
+<svg viewBox="0 0 700 175" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#3a4c7a"/>
+    </marker>
+    <marker id="arr2" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto">
+      <polygon points="8 0, 0 3, 8 6" fill="#3a4c7a"/>
+    </marker>
+  </defs>
+  <!-- Inputs -->
+  <rect x="8" y="32" width="84" height="32" rx="5" fill="#e9eefc" stroke="#5b8cff"/>
+  <text x="50" y="52" font-size="10.5" text-anchor="middle" fill="#1b2645" font-weight="600">50 MHz clk</text>
+  <rect x="8" y="80" width="84" height="32" rx="5" fill="#e9eefc" stroke="#5b8cff"/>
+  <text x="50" y="100" font-size="10.5" text-anchor="middle" fill="#1b2645" font-weight="600">KEY[0] reset</text>
+  <rect x="8" y="128" width="84" height="32" rx="5" fill="#fff2df" stroke="#e09b3d"/>
+  <text x="50" y="148" font-size="10.5" text-anchor="middle" fill="#593a0d" font-weight="600">SW[1:0] axis</text>
+
+  <!-- accel_reader -->
+  <rect x="130" y="20" width="155" height="96" rx="7" fill="#1f2c52" stroke="#18223d"/>
+  <text x="207" y="42" font-size="11.5" text-anchor="middle" fill="#fff" font-weight="700">accel_reader.v</text>
+  <text x="207" y="60" font-size="9" text-anchor="middle" fill="#c7d5ff">Init FSM + 50 Hz Poller</text>
+  <text x="207" y="75" font-size="8.5" text-anchor="middle" fill="#a8b8ea">0x31=0x48, 0x2C=0x09</text>
+  <text x="207" y="88" font-size="8.5" text-anchor="middle" fill="#a8b8ea">0x2D=0x08, ID=0xE5</text>
+  <text x="207" y="101" font-size="8.5" text-anchor="middle" fill="#a8b8ea">6-byte burst @ 0xF2</text>
+
+  <!-- spi_master -->
+  <rect x="330" y="20" width="135" height="96" rx="7" fill="#2b4570" stroke="#18223d"/>
+  <text x="397" y="42" font-size="11.5" text-anchor="middle" fill="#fff" font-weight="700">spi_master.v</text>
+  <text x="397" y="60" font-size="9" text-anchor="middle" fill="#d0e0ff">3-Wire SPI Mode 3</text>
+  <text x="397" y="75" font-size="8.5" text-anchor="middle" fill="#b4caf2">1 MHz SCLK (HALF_DIV=25)</text>
+  <text x="397" y="89" font-size="8.5" text-anchor="middle" fill="#b4caf2">Tri-state inout sdio</text>
+  <text x="397" y="103" font-size="8.5" text-anchor="middle" fill="#b4caf2">CPOL=1, CPHA=1</text>
+
+  <!-- ADXL345 -->
+  <rect x="525" y="24" width="160" height="88" rx="7" fill="#3a2a5c" stroke="#24183b"/>
+  <text x="605" y="48" font-size="11.5" text-anchor="middle" fill="#fff" font-weight="700">ADXL345 Sensor</text>
+  <text x="605" y="66" font-size="9" text-anchor="middle" fill="#dfd2ff">Onboard DE10-Lite</text>
+  <text x="605" y="81" font-size="8.5" text-anchor="middle" fill="#c9b4fa">CS_N: PIN_AB16 | SCLK: AB15</text>
+  <text x="605" y="95" font-size="8.5" text-anchor="middle" fill="#c9b4fa">SDIO (SDI): PIN_V11</text>
+
+  <!-- tilt_top UI block -->
+  <rect x="130" y="128" width="335" height="36" rx="6" fill="#235c4a" stroke="#183f33"/>
+  <text x="297" y="150" font-size="10.2" text-anchor="middle" fill="#fff" font-weight="600">tilt_top.v — Axis Mux • Spirit-Level LED Bubble • 7-Seg Decoder</text>
+
+  <!-- Outputs -->
+  <rect x="525" y="128" width="160" height="36" rx="5" fill="#e6f7ee" stroke="#2e9e54"/>
+  <text x="605" y="150" font-size="10" text-anchor="middle" fill="#17522c" font-weight="600">LEDR[9:0] &amp; HEX5..HEX0</text>
+
+  <!-- Arrows -->
+  <line x1="92" y1="48" x2="128" y2="48" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="92" y1="96" x2="128" y2="96" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="92" y1="144" x2="128" y2="144" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <line x1="285" y1="54" x2="328" y2="54" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="328" y1="80" x2="285" y2="80" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="307" y="48" font-size="7.5" text-anchor="middle" fill="#3a4c7a">start/tx</text>
+  <text x="307" y="92" font-size="7.5" text-anchor="middle" fill="#3a4c7a">done/rx</text>
+
+  <line x1="465" y1="44" x2="523" y2="44" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="465" y1="68" x2="523" y2="68" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="467" y1="92" x2="523" y2="92" stroke="#3a4c7a" stroke-width="1.5" marker-start="url(#arr2)" marker-end="url(#arr)"/>
+  <text x="494" y="39" font-size="7.5" text-anchor="middle" fill="#3a4c7a">CS_N</text>
+  <text x="494" y="63" font-size="7.5" text-anchor="middle" fill="#3a4c7a">SCLK</text>
+  <text x="494" y="105" font-size="7.5" text-anchor="middle" fill="#3a4c7a">SDIO (3-wire)</text>
+
+  <line x1="207" y1="116" x2="207" y2="126" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="465" y1="146" x2="523" y2="146" stroke="#3a4c7a" stroke-width="1.5" marker-end="url(#arr)"/>
+</svg>
+</div>
+
+<h2>3. FSM Sequence &amp; Operation Steps</h2>
+<div class="diagram-box">
+<svg viewBox="0 0 700 80" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs><marker id="fa" markerWidth="7" markerHeight="5" refX="6" refY="2.5" orient="auto"><polygon points="0 0,7 2.5,0 5" fill="#4a5a82"/></marker></defs>
+  <rect x="6" y="18" width="96" height="42" rx="6" fill="#eef2fb" stroke="#5b8cff"/><text x="54" y="36" font-size="8.8" text-anchor="middle" font-weight="700">1. WAIT_BOOT</text><text x="54" y="50" font-size="7.8" text-anchor="middle" fill="#4a5568">20 ms settle</text>
+  <rect x="122" y="18" width="104" height="42" rx="6" fill="#eef2fb" stroke="#5b8cff"/><text x="174" y="36" font-size="8.8" text-anchor="middle" font-weight="700">2. DATA_FORMAT</text><text x="174" y="50" font-size="7.8" text-anchor="middle" fill="#4a5568">0x31 ← 0x48</text>
+  <rect x="246" y="18" width="92" height="42" rx="6" fill="#eef2fb" stroke="#5b8cff"/><text x="292" y="36" font-size="8.8" text-anchor="middle" font-weight="700">3. BW_RATE</text><text x="292" y="50" font-size="7.8" text-anchor="middle" fill="#4a5568">0x2C ← 0x09</text>
+  <rect x="358" y="18" width="96" height="42" rx="6" fill="#eef2fb" stroke="#5b8cff"/><text x="406" y="36" font-size="8.8" text-anchor="middle" font-weight="700">4. POWER_CTL</text><text x="406" y="50" font-size="7.8" text-anchor="middle" fill="#4a5568">0x2D ← 0x08</text>
+  <rect x="474" y="18" width="90" height="42" rx="6" fill="#e6f7ee" stroke="#2e9e54"/><text x="519" y="36" font-size="8.8" text-anchor="middle" font-weight="700">5. READ_ID</text><text x="519" y="50" font-size="7.8" text-anchor="middle" fill="#1d753b">0x80 → 0xE5</text>
+  <rect x="584" y="18" width="110" height="42" rx="6" fill="#f3ecff" stroke="#7c52cc"/><text x="639" y="36" font-size="8.8" text-anchor="middle" font-weight="700">6. READ_XYZ</text><text x="639" y="50" font-size="7.8" text-anchor="middle" fill="#523094">0xF2 (6B) / 20ms</text>
+  <line x1="102" y1="39" x2="120" y2="39" stroke="#4a5a82" stroke-width="1.4" marker-end="url(#fa)"/>
+  <line x1="226" y1="39" x2="244" y2="39" stroke="#4a5a82" stroke-width="1.4" marker-end="url(#fa)"/>
+  <line x1="338" y1="39" x2="356" y2="39" stroke="#4a5a82" stroke-width="1.4" marker-end="url(#fa)"/>
+  <line x1="454" y1="39" x2="472" y2="39" stroke="#4a5a82" stroke-width="1.4" marker-end="url(#fa)"/>
+  <line x1="564" y1="39" x2="582" y2="39" stroke="#4a5a82" stroke-width="1.4" marker-end="url(#fa)"/>
+  <path d="M639 60 C639 74, 600 74, 600 62" fill="none" stroke="#7c52cc" stroke-width="1.3" marker-end="url(#fa)"/>
+</svg>
+</div>
+
+<table>
+  <tr><th><code>SW[1:0]</code></th><th>Mode</th><th><code>HEX5</code></th><th><code>HEX4..HEX0</code></th><th><code>LEDR[9:0]</code></th></tr>
+  <tr><td><code>00</code></td><td>X-Axis</td><td><code>H</code></td><td>Sign + |X| (hex)</td><td>Digital spirit-level bubble (tilt left/right)</td></tr>
+  <tr><td><code>01</code></td><td>Y-Axis</td><td><code>y</code></td><td>Sign + |Y| (hex)</td><td>Digital spirit-level bubble (tilt forward/back)</td></tr>
+  <tr><td><code>10</code></td><td>Z-Axis</td><td><code>2</code></td><td>Sign + |Z| (hex)</td><td>Flat on desk ≈ <code>+0100</code> (<code>~1g</code> gravity)</td></tr>
+  <tr><td><code>11</code></td><td>Chip ID Check</td><td><code>d</code></td><td><code>E5</code> (ADXL345 ID)</td><td><code>LEDR[0]</code> ON = PASS, <code>LEDR[9]</code> = 2 Hz heartbeat</td></tr>
+</table>
+<p><strong>Reset:</strong> Press <code>KEY[0]</code> (active-LOW) anytime to re-run the initialization sequence.</p>
+
+<div class="page-break"></div>
+
+<h2>4. Problems Faced &amp; How We Solved Them (Interview Story)</h2>
+
+<div class="issue">
+  <div class="tag">Problem 1 — Hardware Bring-Up Bug (Simulation Passed, Real Board Failed!)</div>
+  <p><strong>Symptom:</strong> Our first design passed <strong>18/18 checks in ModelSim</strong> using a 4-wire SPI slave model. When flashed onto the DE10-Lite, switching <code>SW[1:0] = 11</code> displayed <strong><code>FF</code></strong> instead of the expected chip ID <strong><code>E5</code></strong>, and <code>LEDR[0]</code> stayed OFF.</p>
+  <p><strong>Root Cause:</strong> <code>0xFF</code> (all 1s) meant the FPGA was reading a floating/pulled-up line on <code>GSENSOR_SDO</code>. Checking Terasic's official <code>DE10_LITE_GSensor</code> reference inside the DE10-Lite System CD revealed that the board configures the ADXL345 for <strong>3-wire bidirectional SPI</strong> (<code>DATA_FORMAT = 0x40/0x48</code>) over the shared <code>GSENSOR_SDI</code> (<code>PIN_V11</code>) line — not 4-wire <code>SDO</code>. Also, we were reading <code>DEVID</code> <em>before</em> writing <code>DATA_FORMAT</code>.</p>
+</div>
+
+<div class="fix">
+  <div class="tag">Solution 1 — 3-Wire Tri-State SPI &amp; Init Reordering</div>
+  <p>Converted <code>spi_master.v</code> to use a single bidirectional <code>inout sdio</code> with tri-state enable (<code>assign sdio = drive_en ? out_bit : 1'bz;</code>), keeping the line high-Z during read bytes so there is zero bus contention. Reordered <code>accel_reader.v</code> to write <code>DATA_FORMAT = 0x48</code> <strong>first</strong> (enabling 3-wire SPI + full-res ±2g), then read <code>DEVID</code>. Updated <code>tilt_tb.sv</code> with a <code>tri1 sdio</code> pull-up to accurately mimic real hardware. Result: <strong>18/18 PASS</strong> in simulation and instant <strong><code>E5</code></strong> + smooth live X/Y/Z tilt on hardware!</p>
+</div>
+
+<div class="issue">
+  <div class="tag">Problem 2 — Display Jitter &amp; Readability</div>
+  <p><strong>Symptom:</strong> Polling at <code>50 Hz</code> updates the 7-segment display every <code>20 ms</code>, making the least-significant hex digit flicker slightly on camera.</p>
+</div>
+
+<div class="fix">
+  <div class="tag">Solution 2 — Display Latch Divider</div>
+  <p>Added a lightweight 2-bit divider (<code>slow_cnt</code>) in <code>tilt_top.v</code> that latches the displayed X/Y/Z value every 4th sample (<code>~80 ms</code>), producing rock-solid, readable numbers while keeping SPI polling at full <code>50 Hz</code>.</p>
+</div>
+
+<div class="issue">
+  <div class="tag">Problem 3 — Code Readability &amp; Maintainability</div>
+  <p><strong>Symptom:</strong> Initial file/signal names and <code>$clog2</code> bit-width macros were overly verbose for easy walkthroughs during interviews.</p>
+</div>
+
+<div class="fix">
+  <div class="tag">Solution 3 — Clean Refactor &amp; Re-Verification</div>
+  <p>Renamed files cleanly (<code>spi_master.v</code>, <code>accel_reader.v</code>, <code>tilt_top.v</code>, <code>tilt_tb.sv</code>), simplified signal names and comments, kept all timing identical, and re-verified <strong>18/18 PASS</strong> in ModelSim and clean timing closure in Quartus.</p>
+</div>
+
+<h2>5. Verification, Resource &amp; Timing Results</h2>
+<table>
+  <tr><th>Metric</th><th>Result</th><th>Details</th></tr>
+  <tr><td>ModelSim Simulation</td><td><strong>18 PASSED, 0 FAILED</strong></td><td><code>0 Errors, 0 Warnings</code> • fake ADXL345 slave + idle-clock check</td></tr>
+  <tr><td>Quartus Logic Elements</td><td><strong>499 / 49,760 (&lt; 1%)</strong></td><td>MAX 10 <code>10M50DAF484C7G</code></td></tr>
+  <tr><td>Dedicated Registers</td><td><strong>250</strong></td><td>Clean single-clock synchronous design</td></tr>
+  <tr><td>Slow 85°C Setup Slack</td><td><strong>+13.364 ns</strong></td><td><code>TNS = 0.000</code> (50 MHz target fully met)</td></tr>
+  <tr><td>Slow 85°C Hold Slack</td><td><strong>+0.347 ns</strong></td><td><code>TNS = 0.000</code> • Timing Analyzer: <code>0 errors, 0 warnings</code></td></tr>
+  <tr><td>Hardware Verification</td><td><strong>PASS (Live DE10-Lite)</strong></td><td><code>DEVID = 0xE5</code>, smooth X/Y/Z spirit-level bubble</td></tr>
+</table>
+
+<h2>6. Interview Q&amp;A Cheat Sheet</h2>
+<div class="qa"><strong>Q: Why SPI Mode 3 (CPOL=1, CPHA=1)?</strong><br>
+ADXL345 expects <code>SCLK</code> to idle HIGH (<code>CPOL=1</code>) and samples data on the trailing/rising edge (<code>CPHA=1</code>). Our master drives each bit on the falling edge, giving a full <code>500 ns</code> setup time at <code>1 MHz</code> before the rising sample edge.</div>
+<div class="qa"><strong>Q: What is the command byte <code>0xF2</code>?</strong><br>
+ADXL345 SPI format is <code>[R/W, Multi-Byte, A5:A0]</code>. Setting <code>R/W=1</code> (<code>0x80</code>), <code>MB=1</code> (<code>0x40</code>), and address <code>DATAX0</code> (<code>0x32</code>) gives <code>0x80 | 0x40 | 0x32 = 0xF2</code>, letting us burst-read all 6 X/Y/Z bytes in one <code>CS_N</code> frame.</div>
+<div class="qa"><strong>Q: What was the hardest bug you debugged?</strong><br>
+Getting <code>0xFF</code> on real silicon while simulation passed 100%! Diagnosing it taught me why verification must match board schematics (3-wire vs 4-wire SPI), using pull-up <code>tri1</code> nets in testbenches, and always validating vendor reference designs during hardware bring-up.</div>
+
+</body>
+</html>
